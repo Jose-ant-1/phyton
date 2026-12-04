@@ -2,7 +2,8 @@ import tkinter as tk
 from tkinter import ttk
 from tkinter import messagebox as mb
 from tkinter import scrolledtext as st
-from Cajero import Cajero 
+from mysql.connector import Error
+from Cajero import Cajero
 
 class Aplicacion:
     def __init__(self):
@@ -21,7 +22,6 @@ class Aplicacion:
         self.pestana_crud()
 
         self.refrescar_clientes()
-        self.actualizarVista()
         self.ventana1.mainloop()
 
     # -----------------------------
@@ -114,7 +114,13 @@ class Aplicacion:
     # LÓGICA DE INTERFAZ
     # -----------------------------
     def refrescar_clientes(self):
-        clientes = self.cajero.listarClientes()
+        try:
+            self.cajero.recargarSaldoCajero()
+            clientes = self.cajero.listarClientes()
+        except Error as e:
+            mb.showerror("Error de base de datos", f"No se pudieron cargar los datos de MySQL:\n{e}")
+            return
+
         self._mapa_combo = {f"{c.id} - {c.nombre}": c for c in clientes}
         valores = list(self._mapa_combo.keys())
         self.combo_clientes["values"] = valores
@@ -122,7 +128,7 @@ class Aplicacion:
         if valores:
             if self.clienteActual:
                 # Intentar mantener el mismo cliente si sigue existiendo
-                actualizado = self.cajero.buscarClientePorId(self.clienteActual.id)
+                actualizado = next((c for c in clientes if c.id == self.clienteActual.id), None)
                 if actualizado:
                     self.clienteActual = actualizado
                     self.combo_clientes.set(f"{actualizado.id} - {actualizado.nombre}")
@@ -136,7 +142,7 @@ class Aplicacion:
             self.clienteActual = None
             self.combo_clientes.set("")
 
-        self.listar_clientes()
+        self.listar_clientes(clientes)
         self.actualizarVista()
 
     def on_seleccionar_cliente(self, event=None):
@@ -232,8 +238,13 @@ class Aplicacion:
             self.var_id.set("")
             self.refrescar_clientes()
 
-    def listar_clientes(self):
-        clientes = self.cajero.listarClientes()
+    def listar_clientes(self, clientes=None):
+        if clientes is None:
+            try:
+                clientes = self.cajero.listarClientes()
+            except Error as e:
+                mb.showerror("Error de base de datos", f"No se pudo listar los clientes:\n{e}")
+                return
         self.area_clientes.delete("1.0", tk.END)
         if not clientes:
             self.area_clientes.insert(tk.END, "No hay clientes registrados en la base de datos.\n")
